@@ -43,8 +43,8 @@ function civicrm_api3_system_createmissinglogentries($params) {
     $insertColumns = '';
     $hasId = FALSE;
     while ($dao->fetch()) {
-      $selectColumns .= "main.{$dao->COLUMN_NAME}, ";
-      $insertColumns .= "{$dao->COLUMN_NAME}, ";
+      $selectColumns .= "main.`{$dao->COLUMN_NAME}`, ";
+      $insertColumns .= "`{$dao->COLUMN_NAME}`, ";
       if ($dao->COLUMN_NAME == 'id') {
         $hasId = TRUE;
       }
@@ -55,8 +55,8 @@ function civicrm_api3_system_createmissinglogentries($params) {
     }
     $insertColumns .= 'log_conn_id, log_user_id, log_action, log_date';
     $selectColumns = "{$selectColumns} @uniqueID AS log_conn_id, @civicrm_user_id AS log_user_id, 'Initialization' AS log_action, NOW() as log_date";
-    $fromJoinWhere = "FROM {$table} main LEFT JOIN `{$log_db}`.log_{$table} log ON log.id = main.id WHERE log.id IS NULL";
-    $query = "INSERT INTO `{$log_db}`.log_{$table} ({$insertColumns})
+    $fromJoinWhere = "FROM `{$table}` main LEFT JOIN `{$log_db}`.`log_{$table}` log ON log.id = main.id WHERE log.id IS NULL";
+    $query = "INSERT INTO `{$log_db}`.`log_{$table}` ({$insertColumns})
               SELECT {$selectColumns} {$fromJoinWhere}
               LIMIT 1000";
 
