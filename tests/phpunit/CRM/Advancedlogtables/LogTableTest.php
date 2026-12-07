@@ -41,6 +41,7 @@ class CRM_Advancedlogtables_LogTableTest extends CRM_Advancedlogtables_Test_Adva
     CRM_Core_DAO::executeQuery('DROP TABLE IF EXISTS ' . self::TABLE_WITHOUT_ID);
     CRM_Core_DAO::executeQuery('DROP TABLE IF EXISTS log_' . self::TABLE_WITHOUT_ID);
     CRM_Core_DAO::executeQuery('DELETE FROM civicrm_acl');
+    CRM_Core_DAO::executeQuery("DELETE FROM civicrm_timezone WHERE name = 'Test/Zone'");
     parent::tearDown();
   }
 
@@ -156,6 +157,20 @@ class CRM_Advancedlogtables_LogTableTest extends CRM_Advancedlogtables_Test_Adva
     $result = civicrm_api3('System', 'createmissinglogentries', []);
     $this->assertArrayNotHasKey('civicrm_acl', $result['values']);
     $this->assertArrayNotHasKey('civicrm_state_province', $result['values']);
+  }
+
+  /**
+   * civicrm_timezone has a column named "offset", a reserved word in MariaDB.
+   */
+  public function testCreateMissingLogEntriesWithReservedColumnName(): void {
+    $this->enableLogging();
+    CRM_Core_DAO::executeQuery("INSERT INTO civicrm_timezone (name, abbreviation, gmt, `offset`, country_id) SELECT 'Test/Zone', 'TZ', 'GMT+01:00', 1, MIN(id) FROM civicrm_country");
+    CRM_Core_DAO::executeQuery('DELETE FROM log_civicrm_timezone');
+
+    $result = civicrm_api3('System', 'createmissinglogentries', []);
+
+    $this->assertSame(1, (int) $result['values']['civicrm_timezone']);
+    $this->assertSame(1, (int) CRM_Core_DAO::singleValueQuery("SELECT `offset` FROM log_civicrm_timezone WHERE name = 'Test/Zone'"));
   }
 
   public function testTableWithoutId(): void {
