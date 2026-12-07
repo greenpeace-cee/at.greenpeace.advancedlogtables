@@ -14,12 +14,18 @@
     <url desc="Support">https://github.com/greenpeace-cee/at.greenpeace.advancedlogtables/issues</url>
     <url desc="Licensing">http://www.gnu.org/licenses/agpl-3.0.html</url>
   </urls>
-  <releaseDate>2024-06-05</releaseDate>
-  <version>1.2.0-alpha.1</version>
+  <releaseDate>2026-12-07</releaseDate>
+  <version>2.0.0-alpha.1</version>
   <develStage>alpha</develStage>
   <compatibility>
-    <ver>5.69</ver>
+    <ver>6.21</ver>
   </compatibility>
+  <php_compatibility>
+    <ver>8.5</ver>
+  </php_compatibility>
+  <smarty_compatibility>
+    <ver>5</ver>
+  </smarty_compatibility>
   <comments/>
   <civix>
     <namespace>CRM/Advancedlogtables</namespace>
