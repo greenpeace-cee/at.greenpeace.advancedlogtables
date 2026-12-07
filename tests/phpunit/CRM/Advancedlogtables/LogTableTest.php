@@ -173,6 +173,19 @@ class CRM_Advancedlogtables_LogTableTest extends CRM_Advancedlogtables_Test_Adva
     $this->assertSame(1, (int) CRM_Core_DAO::singleValueQuery("SELECT `offset` FROM log_civicrm_timezone WHERE name = 'Test/Zone'"));
   }
 
+  public function testCreateMissingLogEntriesSkipsTablesWithoutLogTable(): void {
+    $this->enableLogging();
+    $this->createAcl('a');
+    CRM_Core_DAO::executeQuery('DROP TABLE log_civicrm_acl');
+    CRM_Core_DAO::executeQuery('DELETE FROM log_civicrm_state_province WHERE id = (SELECT MIN(id) FROM civicrm_state_province)');
+
+    $result = civicrm_api3('System', 'createmissinglogentries', []);
+
+    $this->assertArrayNotHasKey('civicrm_acl', $result['values']);
+    $this->assertSame(1, (int) $result['values']['civicrm_state_province']);
+    $this->assertFalse($this->tableExists('log_civicrm_acl'));
+  }
+
   public function testTableWithoutId(): void {
     CRM_Core_DAO::executeQuery('CREATE TABLE ' . self::TABLE_WITHOUT_ID . ' (name VARCHAR(64)) ENGINE=InnoDB');
     $this->enableLogging();
