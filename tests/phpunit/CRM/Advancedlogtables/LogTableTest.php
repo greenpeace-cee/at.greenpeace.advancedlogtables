@@ -102,7 +102,7 @@ class CRM_Advancedlogtables_LogTableTest extends CRM_Advancedlogtables_Test_Adva
     $this->assertSame(1, $this->countLogRows('log_civicrm_acl', 'before'));
 
     $this->setSettings(['advancedlogtables_excludetables' => ['civicrm_acl']]);
-    CRM_Core_DAO::triggerRebuild();
+    Civi::rebuild(['triggers' => TRUE])->execute();
 
     $this->createAcl('after');
     $this->assertSame(0, $this->countLogRows('log_civicrm_acl', 'after'));

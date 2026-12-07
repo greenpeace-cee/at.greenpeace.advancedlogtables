@@ -1,36 +1,27 @@
 <?php
-use CRM_Advancedlogtables_ExtensionUtil as E;
 
 /**
- * System.Createmissinglogentries API specification (optional)
- * This is used for documentation and validation.
+ * System.Createmissinglogentries API specification.
  *
- * @param array $spec description of fields supported by this API call
- *
- * @see https://docs.civicrm.org/dev/en/latest/framework/api-architecture/
+ * @param array $spec
  */
 function _civicrm_api3_system_createmissinglogentries_spec(&$spec) {
 }
 
 /**
- * System.Createmissinglogentries API
+ * System.Createmissinglogentries API: adds "Initialization" log entries for
+ * rows that are missing from their log table.
  *
  * @param array $params
  *
  * @return array
- *   API result descriptor
+ *   Number of added log entries, by table
  *
- * @see civicrm_api3_create_success
- *
- * @throws API_Exception
+ * @throws \CRM_Core_Exception
  */
 function civicrm_api3_system_createmissinglogentries($params) {
-  $dsn = DB::parseDSN(CIVICRM_DSN);
-  $db = $log_db = $dsn['database'];
-  if (defined('CIVICRM_LOGGING_DSN')) {
-    $dsn = DB::parseDSN(CIVICRM_LOGGING_DSN);
-    $log_db = $dsn['database'];
-  }
+  $db = CRM_Core_DAO::singleValueQuery('SELECT DATABASE()');
+  $log_db = defined('CIVICRM_LOGGING_DSN') ? DB::parseDSN(CIVICRM_LOGGING_DSN)['database'] : $db;
   $logging = new CRM_Logging_Schema();
   $logTables = $logging->getLogTableNames();
   $results = [];
