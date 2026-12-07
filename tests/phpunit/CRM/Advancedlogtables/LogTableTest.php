@@ -1,164 +1,239 @@
 <?php
 
-use Civi\Test\HeadlessInterface;
-use Civi\Test\HookInterface;
-use Civi\Test\TransactionalInterface;
-
 /**
- * Test execution of hook_civicrm_alterLogTables and application of settings
+ * Log tables and triggers created with the extension settings, and
+ * System.createmissinglogentries.
  *
- * Some of these tests mirror existing core tests; we still need them to verify
- * that extension settings are applied correctly.
- *
- * Note: DDL queries generally force a commit in MySQL, so TransactionalInterface
- * does not work as intended here and tests should either clean up after themselves
- * or should be written to work regardless of previous state.
+ * Creating log tables and triggers is DDL, which commits any open transaction,
+ * so these tests are not transactional. Each test starts with logging off and
+ * without the log tables it checks.
  *
  * @group headless
  */
-class CRM_Advancedlogtables_LogTableTest extends \PHPUnit\Framework\TestCase implements HeadlessInterface, HookInterface, TransactionalInterface {
-  use \Civi\Test\Api3TestTrait;
+class CRM_Advancedlogtables_LogTableTest extends CRM_Advancedlogtables_Test_AdvancedlogtablesTestCase {
 
-  public function setUpHeadless() {
-    return \Civi\Test::headless()
-      ->installMe(__DIR__)
-      ->apply();
-  }
+  /**
+   * A table without an "id" column.
+   */
+  private const TABLE_WITHOUT_ID = 'civicrm_advancedlogtables_test_noid';
+
+  /**
+   * Log tables the tests check, dropped before each test.
+   */
+  private const LOG_TABLES = [
+    'log_civicrm_acl',
+    'log_civicrm_activity_contact',
+    'log_civicrm_entity_tag',
+    'log_' . self::TABLE_WITHOUT_ID,
+  ];
 
   public function setUp(): void {
-    $this->resetLogging();
     parent::setUp();
+    $this->disableLogging();
+    foreach (self::LOG_TABLES as $table) {
+      CRM_Core_DAO::executeQuery("DROP TABLE IF EXISTS {$table}");
+    }
+    CRM_Core_DAO::executeQuery('DROP TABLE IF EXISTS ' . self::TABLE_WITHOUT_ID);
   }
 
   public function tearDown(): void {
+    $this->disableLogging();
+    CRM_Core_DAO::executeQuery('DROP TABLE IF EXISTS ' . self::TABLE_WITHOUT_ID);
+    CRM_Core_DAO::executeQuery('DROP TABLE IF EXISTS log_' . self::TABLE_WITHOUT_ID);
+    CRM_Core_DAO::executeQuery('DELETE FROM civicrm_acl');
     parent::tearDown();
   }
 
-  private function resetLogging() {
-    // disable logging
-    Civi::settings()->set('logging', FALSE);
-    // remove test log table if it exists
-    CRM_Core_DAO::executeQuery('DROP TABLE IF EXISTS log_civicrm_acl');
-    // remove cached schema spec
-    \Civi::$statics['CRM_Logging_Schema']['columnSpecs'] = [];
+  public function testLogTablesWithDefaults(): void {
+    $this->enableLogging();
+
+    $createTable = $this->getCreateTable('log_civicrm_acl');
+    $this->assertStringContainsString('ENGINE=InnoDB', $createTable);
+    $this->assertStringContainsString('ROW_FORMAT=COMPRESSED', $createTable);
+    $this->assertStringContainsString('KEY_BLOCK_SIZE=4', $createTable);
+    $this->assertSame([
+      'index_id' => 'id',
+      'index_log_conn_id' => 'log_conn_id',
+      'index_log_date' => 'log_date',
+    ], $this->getIndexes('log_civicrm_acl'));
+    $this->assertSame([
+      'index_contact_id' => 'contact_id',
+      'index_id' => 'id',
+      'index_log_conn_id' => 'log_conn_id',
+      'index_log_date' => 'log_date',
+    ], $this->getIndexes('log_civicrm_activity_contact'));
   }
 
-  /**
-   * Test change of storage engine
-   */
-  public function testEngineChange() {
-    // enable logging
-    Civi::settings()->set('logging', TRUE);
-
-    // verify default extension settings are applied
-    $log_table = CRM_Core_DAO::executeQuery('SHOW CREATE TABLE log_civicrm_acl');
-    $log_table->fetch();
-    $defaultEngine = Civi::settings()->get('advancedlogtables_storage_engine');
-    $defaultConfig = Civi::settings()->get('advancedlogtables_storage_engine_config');
-    $this->assertRegexp(
-      "/{$defaultConfig}/",
-      $log_table->Create_Table,
-      "Table storage engine config should be set to '{$defaultConfig}'"
-    );
-    $this->assertRegexp(
-      "/ENGINE={$defaultEngine}/",
-      $log_table->Create_Table,
-      "Table storage engine should be '{$defaultEngine}'"
-    );
-
-    // change engine extension setting to MyISAM
-    Civi::settings()->set('advancedlogtables_storage_engine', 'MyISAM');
-
-    // update log table schema
-    $this->callApiSuccess('System', 'updatelogtables', []);
-
-    // verify table engine was changed
-    $log_table = CRM_Core_DAO::executeQuery('SHOW CREATE TABLE log_civicrm_acl');
-    $log_table->fetch();
-    $this->assertRegexp(
-      '/ENGINE=MyISAM/',
-      $log_table->Create_Table,
-      'Table storage engine should be MyISAM'
-    );
-  }
-
-  /**
-   * Test change of storage engine config, CiviCRM 5.15+ only
-   */
-  public function testEngineConfigChange() {
-    if (version_compare(CRM_Utils_System::version(), '5.15', '<')) {
-      $this->markTestSkipped(
-        'Storage engine config changes are supported by CiviCRM 5.15+ only'
-      );
+  public function testLogTablesWithStoredSettings(): void {
+    if (stripos(CRM_Core_DAO::singleValueQuery('SELECT VERSION()'), 'mariadb') === FALSE) {
+      $this->markTestSkipped('Page compression is MariaDB only');
     }
-    // change engine extension setting to InnoDB
-    Civi::settings()->set('advancedlogtables_storage_engine', 'InnoDB');
+    $this->setSettings(self::STORED_SETTINGS);
+    $this->enableLogging();
 
-    // start with engine config extension setting to ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4
-    Civi::settings()->set('advancedlogtables_storage_engine_config', 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4');
+    $createTable = $this->getCreateTable('log_civicrm_acl');
+    $this->assertStringContainsString('ENGINE=InnoDB', $createTable);
+    $this->assertStringContainsString('ROW_FORMAT=DYNAMIC', $createTable);
+    $this->assertStringContainsString("`PAGE_COMPRESSED`='ON'", $createTable);
+    $this->assertCount(4, $this->getIndexes('log_civicrm_activity_contact'));
+    $this->assertFalse($this->tableExists('log_civicrm_entity_tag'));
+    $this->assertSame([], $this->getTriggers('civicrm_entity_tag'));
+  }
 
-    // enable logging
-    Civi::settings()->set('logging', TRUE);
+  public function testExcludedTableIsNotLogged(): void {
+    $this->setSettings(['advancedlogtables_excludetables' => ['civicrm_acl']]);
+    $this->enableLogging();
 
-    $log_table = CRM_Core_DAO::executeQuery('SHOW CREATE TABLE log_civicrm_acl');
-    $log_table->fetch();
-    $this->assertRegexp(
-      '/KEY_BLOCK_SIZE=4/',
-      $log_table->Create_Table,
-      'Table storage engine config should include "KEY_BLOCK_SIZE=4"'
-    );
+    $this->assertFalse($this->tableExists('log_civicrm_acl'));
+    $this->assertSame([], $this->getTriggers('civicrm_acl'));
+    $this->assertTrue($this->tableExists('log_civicrm_activity_contact'));
+    $this->assertNotEmpty($this->getTriggers('civicrm_activity_contact'));
 
-    // change engine extension setting to InnoDB
-    Civi::settings()->set('advancedlogtables_storage_engine', 'InnoDB');
+    $this->createAcl('a');
+    $result = civicrm_api3('System', 'createmissinglogentries', []);
+    $this->assertArrayNotHasKey('civicrm_acl', $result['values']);
+    $this->assertFalse($this->tableExists('log_civicrm_acl'));
+  }
 
-    // change engine config extension setting to ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=8
-    Civi::settings()->set('advancedlogtables_storage_engine_config', 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=8');
+  public function testExcludingLoggedTableAfterTriggerRebuild(): void {
+    $this->enableLogging();
+    $this->createAcl('before');
+    $this->assertSame(1, $this->countLogRows('log_civicrm_acl', 'before'));
 
-    // update log table schema
-    $this->callApiSuccess('System', 'updatelogtables', [
-      'updateChangedEngineConfig' => TRUE,
-    ]);
+    $this->setSettings(['advancedlogtables_excludetables' => ['civicrm_acl']]);
+    CRM_Core_DAO::triggerRebuild();
 
-    // verify table engine was changed
-    $log_table = CRM_Core_DAO::executeQuery('SHOW CREATE TABLE log_civicrm_acl');
-    $log_table->fetch();
-    $this->assertRegexp(
-      '/KEY_BLOCK_SIZE=8/',
-      $log_table->Create_Table,
-      'Table storage engine config should include "KEY_BLOCK_SIZE=8"'
+    $this->createAcl('after');
+    $this->assertSame(0, $this->countLogRows('log_civicrm_acl', 'after'));
+    $this->assertSame([], $this->getTriggers('civicrm_acl'));
+  }
+
+  public function testUpdateLogTables(): void {
+    $this->enableLogging();
+
+    // a changed engine config needs updateChangedEngineConfig
+    $this->setSettings(['advancedlogtables_storage_engine_config' => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=8']);
+    civicrm_api3('System', 'updatelogtables', []);
+    $this->assertStringContainsString('KEY_BLOCK_SIZE=4', $this->getCreateTable('log_civicrm_acl'));
+
+    civicrm_api3('System', 'updatelogtables', ['updateChangedEngineConfig' => 1]);
+    $this->assertStringContainsString('KEY_BLOCK_SIZE=8', $this->getCreateTable('log_civicrm_acl'));
+    $this->assertSame(0, civicrm_api3('System', 'updatelogtables', ['updateChangedEngineConfig' => 1])['values']);
+
+    // a changed engine doesn't
+    $this->setSettings(['advancedlogtables_storage_engine' => 'MyISAM']);
+    civicrm_api3('System', 'updatelogtables', []);
+    $this->assertStringContainsString('ENGINE=MyISAM', $this->getCreateTable('log_civicrm_acl'));
+
+    // back to the defaults for all log tables
+    $this->revertSettings();
+    civicrm_api3('System', 'updatelogtables', ['updateChangedEngineConfig' => 1]);
+  }
+
+  public function testCreateMissingLogEntries(): void {
+    $this->enableLogging();
+    $this->createAcl('a');
+    $this->createAcl('b');
+    CRM_Core_DAO::executeQuery("DELETE FROM log_civicrm_acl WHERE name = 'b'");
+    // more rows than one batch
+    CRM_Core_DAO::executeQuery('DELETE FROM log_civicrm_state_province');
+    $stateCount = (int) CRM_Core_DAO::singleValueQuery('SELECT COUNT(*) FROM civicrm_state_province');
+    $this->assertGreaterThan(1000, $stateCount);
+
+    $result = civicrm_api3('System', 'createmissinglogentries', []);
+
+    $this->assertSame(1, (int) $result['values']['civicrm_acl']);
+    $this->assertSame($stateCount, (int) $result['values']['civicrm_state_province']);
+    $this->assertSame(1, $this->countLogRows('log_civicrm_acl', 'a'));
+    $logRow = CRM_Core_DAO::executeQuery("SELECT * FROM log_civicrm_acl WHERE name = 'b'")->fetchAll();
+    $this->assertCount(1, $logRow);
+    $this->assertSame('Initialization', $logRow[0]['log_action']);
+    $this->assertSame('View', $logRow[0]['operation']);
+    $this->assertNotEmpty($logRow[0]['log_conn_id']);
+    $this->assertSame(CRM_Core_DAO::singleValueQuery('SELECT @uniqueID'), $logRow[0]['log_conn_id']);
+    $this->assertSame($stateCount, (int) CRM_Core_DAO::singleValueQuery("SELECT COUNT(*) FROM log_civicrm_state_province WHERE log_action = 'Initialization'"));
+
+    $result = civicrm_api3('System', 'createmissinglogentries', []);
+    $this->assertArrayNotHasKey('civicrm_acl', $result['values']);
+    $this->assertArrayNotHasKey('civicrm_state_province', $result['values']);
+  }
+
+  public function testTableWithoutId(): void {
+    CRM_Core_DAO::executeQuery('CREATE TABLE ' . self::TABLE_WITHOUT_ID . ' (name VARCHAR(64)) ENGINE=InnoDB');
+    $this->enableLogging();
+    CRM_Core_DAO::executeQuery('INSERT INTO ' . self::TABLE_WITHOUT_ID . " (name) VALUES ('a')");
+    CRM_Core_DAO::executeQuery('DELETE FROM log_' . self::TABLE_WITHOUT_ID);
+
+    $this->assertSame([
+      'index_log_conn_id' => 'log_conn_id',
+      'index_log_date' => 'log_date',
+    ], $this->getIndexes('log_' . self::TABLE_WITHOUT_ID));
+    $result = civicrm_api3('System', 'createmissinglogentries', []);
+    $this->assertArrayNotHasKey(self::TABLE_WITHOUT_ID, $result['values']);
+    $this->assertSame(0, (int) CRM_Core_DAO::singleValueQuery('SELECT COUNT(*) FROM log_' . self::TABLE_WITHOUT_ID));
+  }
+
+  private function enableLogging(): void {
+    \Civi::settings()->set('logging', TRUE);
+  }
+
+  private function disableLogging(): void {
+    \Civi::settings()->set('logging', FALSE);
+    // core caches column specs of log tables
+    unset(\Civi::$statics['CRM_Logging_Schema']);
+  }
+
+  private function createAcl(string $name): void {
+    CRM_Core_DAO::executeQuery("
+      INSERT INTO civicrm_acl (name, deny, entity_table, operation, object_table, is_active)
+      VALUES (%1, 0, 'civicrm_acl_role', 'View', 'civicrm_group', 1)
+    ", [1 => [$name, 'String']]);
+  }
+
+  private function countLogRows(string $logTable, string $name): int {
+    return (int) CRM_Core_DAO::singleValueQuery("SELECT COUNT(*) FROM {$logTable} WHERE name = %1", [1 => [$name, 'String']]);
+  }
+
+  private function getCreateTable(string $table): string {
+    $dao = CRM_Core_DAO::executeQuery("SHOW CREATE TABLE {$table}");
+    $dao->fetch();
+    return $dao->Create_Table;
+  }
+
+  private function tableExists(string $table): bool {
+    return (bool) CRM_Core_DAO::singleValueQuery(
+      'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = %1',
+      [1 => [$table, 'String']]
     );
   }
 
   /**
-   * Test creation/non-creation of index based on setting
+   * Single-column indexes of a table other than the primary key, by name.
    */
-  public function testIndexCreation() {
-    // enable index on log_date column
-    Civi::settings()->set('advancedlogtables_index_log_date', TRUE);
-    // enable logging
-    Civi::settings()->set('logging', TRUE);
-
-    $log_table = CRM_Core_DAO::executeQuery('SHOW CREATE TABLE log_civicrm_acl');
-    $log_table->fetch();
-    $this->assertRegexp(
-      '/KEY `index_log_date` \(`log_date`\)/',
-      $log_table->Create_Table,
-      'Table should have index on log_date column'
+  private function getIndexes(string $table): array {
+    $dao = CRM_Core_DAO::executeQuery(
+      "SELECT index_name, column_name FROM information_schema.statistics
+       WHERE table_schema = DATABASE() AND table_name = %1 AND index_name <> 'PRIMARY'
+       ORDER BY index_name",
+      [1 => [$table, 'String']]
     );
+    $indexes = [];
+    while ($dao->fetch()) {
+      $indexes[$dao->index_name] = $dao->column_name;
+    }
+    return $indexes;
+  }
 
-    $this->resetLogging();
-
-    // disable index on log_date column
-    Civi::settings()->set('advancedlogtables_index_log_date', FALSE);
-    // enable logging
-    Civi::settings()->set('logging', TRUE);
-
-    $log_table = CRM_Core_DAO::executeQuery('SHOW CREATE TABLE log_civicrm_acl');
-    $log_table->fetch();
-    $this->assertNotRegExp(
-      '/KEY `index_log_date` \(`log_date`\)/',
-      $log_table->Create_Table,
-      'Table should not have index on log_date column'
+  /**
+   * Names of the triggers on a table.
+   */
+  private function getTriggers(string $table): array {
+    return array_column(
+      CRM_Core_DAO::executeQuery(
+        'SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema = DATABASE() AND event_object_table = %1',
+        [1 => [$table, 'String']]
+      )->fetchAll(),
+      'trigger_name'
     );
   }
 
