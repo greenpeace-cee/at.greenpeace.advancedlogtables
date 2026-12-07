@@ -1,9 +1,11 @@
 <?xml version="1.0"?>
 <menu>
   <item>
-    <path>civicrm/admin/advancedlogtables/config</path>
-    <page_callback>CRM_Advancedlogtables_Form_Config</page_callback>
-    <title>Advancedlogtables Configuration</title>
+    <path>civicrm/admin/setting/advancedlogtables</path>
+    <page_callback>CRM_Admin_Form_Generic</page_callback>
+    <title>Advanced Log Tables Settings</title>
     <access_arguments>administer CiviCRM</access_arguments>
+    <adminGroup>System Settings</adminGroup>
+    <desc>Storage engine, indexes and logged tables of detailed logging.</desc>
   </item>
 </menu>

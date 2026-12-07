@@ -13,6 +13,9 @@ class CRM_Advancedlogtables_LogTables {
    * @see advancedlogtables_civicrm_alterLogTables()
    */
   public static function alterLogTableSpec(array &$logTableSpec): void {
+    if (!empty(\Civi::$statics[__CLASS__]['skip'])) {
+      return;
+    }
     $settings = \Civi::settings();
     $selectedTables = $settings->get('advancedlogtables_excludetables') ?: [];
     $logSelectedOnly = (bool) $settings->get('advancedlogtables_negate_exclusion');
@@ -39,6 +42,24 @@ class CRM_Advancedlogtables_LogTables {
         $logTableSpec[$table]['indexes']['index_id'] = 'id';
       }
     }
+  }
+
+  /**
+   * Options for the table selection: the tables detailed logging would log
+   * without this extension's selection, including changes made by other
+   * extensions.
+   */
+  public static function getTableOptions(): array {
+    $skip = \Civi::$statics[__CLASS__]['skip'] ?? FALSE;
+    \Civi::$statics[__CLASS__]['skip'] = TRUE;
+    try {
+      $tables = array_keys((new CRM_Logging_Schema())->getLogTableSpec());
+    }
+    finally {
+      \Civi::$statics[__CLASS__]['skip'] = $skip;
+    }
+    sort($tables);
+    return array_combine($tables, $tables);
   }
 
   /**

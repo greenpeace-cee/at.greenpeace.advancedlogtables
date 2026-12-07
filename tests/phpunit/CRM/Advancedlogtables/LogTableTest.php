@@ -109,6 +109,32 @@ class CRM_Advancedlogtables_LogTableTest extends CRM_Advancedlogtables_Test_Adva
     $this->assertSame([], $this->getTriggers('civicrm_acl'));
   }
 
+  /**
+   * Saving a changed table selection on the settings page creates missing log
+   * tables and rebuilds the triggers.
+   */
+  public function testSettingsPageAppliesSelection(): void {
+    $this->setSettings(['advancedlogtables_excludetables' => ['civicrm_acl']]);
+    $this->enableLogging();
+    $this->assertFalse($this->tableExists('log_civicrm_acl'));
+
+    $messages = $this->submitSettingsPage(['advancedlogtables_negate_exclusion' => '']);
+
+    $this->assertContains('Detailed logging now follows the table selection: log tables were brought up to date and the triggers rebuilt.', $messages);
+    $this->assertTrue($this->tableExists('log_civicrm_acl'));
+    $this->createAcl('included');
+    $this->assertSame(1, $this->countLogRows('log_civicrm_acl', 'included'));
+
+    $this->submitSettingsPage([
+      'advancedlogtables_excludetables' => ['civicrm_acl'],
+      'advancedlogtables_negate_exclusion' => '',
+    ]);
+
+    $this->assertSame([], $this->getTriggers('civicrm_acl'));
+    $this->createAcl('excluded');
+    $this->assertSame(0, $this->countLogRows('log_civicrm_acl', 'excluded'));
+  }
+
   public function testUpdateLogTables(): void {
     $this->enableLogging();
 

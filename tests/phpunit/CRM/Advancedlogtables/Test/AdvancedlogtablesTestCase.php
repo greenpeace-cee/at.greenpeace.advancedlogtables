@@ -1,5 +1,7 @@
 <?php
 
+use Civi\Test\FormTrait;
+use Civi\Test\FormWrapper;
 use Civi\Test\HeadlessInterface;
 
 /**
@@ -8,6 +10,10 @@ use Civi\Test\HeadlessInterface;
  * @group headless
  */
 abstract class CRM_Advancedlogtables_Test_AdvancedlogtablesTestCase extends \PHPUnit\Framework\TestCase implements HeadlessInterface {
+
+  use FormTrait;
+
+  protected const SETTINGS_PAGE = 'civicrm/admin/setting/advancedlogtables';
 
   /**
    * Settings as an existing site stores them: booleans as strings, the
@@ -42,6 +48,8 @@ abstract class CRM_Advancedlogtables_Test_AdvancedlogtablesTestCase extends \PHP
 
   public function tearDown(): void {
     $this->revertSettings();
+    CRM_Core_Session::singleton()->getStatus(TRUE);
+    $_GET = $_REQUEST = $_POST = [];
     parent::tearDown();
   }
 
@@ -49,29 +57,25 @@ abstract class CRM_Advancedlogtables_Test_AdvancedlogtablesTestCase extends \PHP
     foreach (array_keys(self::STORED_SETTINGS) as $name) {
       \Civi::settings()->revert($name);
     }
-    $this->resetConfig();
   }
 
-  /**
-   * Sets extension settings, as a new request would see them.
-   */
   protected function setSettings(array $settings): void {
     foreach ($settings as $name => $value) {
       \Civi::settings()->set($name, $value);
     }
-    $this->resetConfig();
   }
 
   /**
-   * Clears the configuration object, which is kept in a static property and
-   * in the cache.
+   * Submits a generic settings page like a browser does, including the form
+   * hooks, and returns the status messages.
    */
-  protected function resetConfig(): void {
-    $reset = function () {
-      self::$_singleton = NULL;
-    };
-    \Closure::bind($reset, NULL, CRM_Advancedlogtables_Config::class)();
-    \CRM_Utils_Cache::singleton()->delete('CRM_Advancedlogtables_Config');
+  protected function submitSettingsPage(array $values, string $path = self::SETTINGS_PAGE): array {
+    $wrapper = $this->getTestForm(CRM_Admin_Form_Generic::class, $values, ['q' => $path])
+      ->processForm(FormWrapper::VALIDATED);
+    $this->assertSame([], $wrapper->getValidationOutput());
+    $form = \Closure::bind(fn() => $this->form, $wrapper, FormWrapper::class)();
+    $form->mainProcess(FALSE);
+    return array_column(CRM_Core_Session::singleton()->getStatus(TRUE) ?: [], 'text');
   }
 
   /**
