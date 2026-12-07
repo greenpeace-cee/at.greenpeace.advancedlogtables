@@ -10,9 +10,8 @@ jobs:
   tests:
     uses: greenpeace-cee/civi-ci/.github/workflows/tests.yml@main
     with:
-      civicrm: '["5.69"]'
-      php: '["7.4"]'
-      build-type: '["drupal-clean"]'
+      civicrm: '["6.21", "master"]'
+      php: '["8.5"]'
       database: '["mariadb:11.4"]'
       test-script: |
         CIVICRM_UF=UnitTests phpunit9 --log-junit "$JUNIT_DIR/phpunit.xml"
