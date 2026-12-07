@@ -102,6 +102,7 @@ return [
     'pseudoconstant' => [
       'callback' => 'CRM_Advancedlogtables_LogTables::getTableOptions',
     ],
+    'validate_callback' => 'CRM_Advancedlogtables_LogTables::validateTableSelection',
     'add' => '4.7',
     'title' => E::ts('Selected tables'),
     'description' => E::ts('Tables that detailed logging skips, or the only tables it logs if "Log only the selected tables" is Yes.'),

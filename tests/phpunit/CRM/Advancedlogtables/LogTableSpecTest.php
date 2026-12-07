@@ -70,6 +70,37 @@ class CRM_Advancedlogtables_LogTableSpecTest extends CRM_Advancedlogtables_Test_
     $this->assertCount(4, $spec['civicrm_activity_contact']['indexes']);
   }
 
+  /**
+   * The APIs accept a list of table names only.
+   */
+  public function testSelectionThroughApi(): void {
+    civicrm_api3('Setting', 'create', ['advancedlogtables_excludetables' => ['civicrm_entity_tag', 'civicrm_acl']]);
+    $spec = $this->getLogTableSpec();
+    $this->assertArrayNotHasKey('civicrm_entity_tag', $spec);
+    $this->assertArrayNotHasKey('civicrm_acl', $spec);
+
+    \Civi\Api4\Setting::set(FALSE)->addValue('advancedlogtables_excludetables', NULL)->execute();
+    $this->assertSame([], \Civi::settings()->get('advancedlogtables_excludetables'));
+
+    foreach ([
+      'API3' => fn() => civicrm_api3('Setting', 'create', ['advancedlogtables_excludetables' => 'civicrm_acl']),
+      'API4' => fn() => \Civi\Api4\Setting::set(FALSE)->addValue('advancedlogtables_excludetables', 'civicrm_acl')->execute(),
+    ] as $api => $call) {
+      try {
+        $call();
+        $this->fail("{$api} accepted a value that isn't a list of table names");
+      }
+      catch (CRM_Core_Exception $e) {
+        $this->assertStringContainsString('validation failed for advancedlogtables_excludetables', $e->getMessage(), $api);
+      }
+    }
+    $this->assertSame([], \Civi::settings()->get('advancedlogtables_excludetables'));
+
+    // core can't report a rejected list in its error message, so directly
+    $value = [['civicrm_acl']];
+    $this->assertFalse(CRM_Advancedlogtables_LogTables::validateTableSelection($value));
+  }
+
   public function testNegatedExclusion(): void {
     $this->setSettings([
       'advancedlogtables_excludetables' => ['civicrm_activity_contact', 'civicrm_job', 'civicrm_does_not_exist'],

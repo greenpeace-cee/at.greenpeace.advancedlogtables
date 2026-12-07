@@ -63,6 +63,29 @@ class CRM_Advancedlogtables_LogTables {
   }
 
   /**
+   * Validates the table selection: a list of table names. An empty value
+   * becomes an empty list.
+   *
+   * @param mixed $value
+   *
+   * @return bool
+   */
+  public static function validateTableSelection(&$value): bool {
+    if ($value === NULL || $value === '') {
+      $value = [];
+    }
+    if (!is_array($value)) {
+      return FALSE;
+    }
+    foreach ($value as $table) {
+      if (!is_string($table)) {
+        return FALSE;
+      }
+    }
+    return TRUE;
+  }
+
+  /**
    * Tables in the CiviCRM database that have an "id" column, as keys.
    */
   private static function getTablesWithId(): array {
