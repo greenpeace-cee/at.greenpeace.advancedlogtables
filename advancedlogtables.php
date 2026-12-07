@@ -143,5 +143,4 @@ function advancedlogtables_civicrm_navigationMenu(&$menu) {
     'operator' => '',
     'separator' => 0,
   ));
-  _advancedlogtables_civix_navigationMenu($menu);
 }
