@@ -32,8 +32,13 @@ function civicrm_api3_system_createmissinglogentries($params) {
     $log_db = $dsn['database'];
   }
   $logging = new CRM_Logging_Schema();
+  $logTables = $logging->getLogTableNames();
   $results = [];
   foreach ($logging->getLogTableSpec() as $table => $spec) {
+    // skip tables that are logged, but whose log table hasn't been created yet
+    if (!in_array("log_{$table}", $logTables, TRUE)) {
+      continue;
+    }
     // get all columns of the main table. we assume schemas are in sync
     $query = "SELECT COLUMN_NAME
               FROM   INFORMATION_SCHEMA.COLUMNS
