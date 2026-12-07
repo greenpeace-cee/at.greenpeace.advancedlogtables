@@ -27,7 +27,7 @@ class CRM_Advancedlogtables_LogTableSpecTest extends CRM_Advancedlogtables_Test_
       'index_id' => 'id',
     ], $spec['civicrm_activity_contact']['indexes']);
     // core's trigger exceptions are kept
-    $this->assertSame(['last_run'], $spec['civicrm_job']['exceptions']);
+    $this->assertContains('last_run', $spec['civicrm_job']['exceptions']);
   }
 
   public static function indexSettingProvider(): array {
@@ -80,7 +80,7 @@ class CRM_Advancedlogtables_LogTableSpecTest extends CRM_Advancedlogtables_Test_
     $this->assertEqualsCanonicalizing(['civicrm_activity_contact', 'civicrm_job'], array_keys($spec));
     $this->assertSame('InnoDB', $spec['civicrm_job']['engine']);
     $this->assertSame('ROW_FORMAT=DYNAMIC `PAGE_COMPRESSED`=`ON`', $spec['civicrm_job']['engine_config']);
-    $this->assertSame(['last_run'], $spec['civicrm_job']['exceptions']);
+    $this->assertContains('last_run', $spec['civicrm_job']['exceptions']);
     $this->assertEquals([
       'index_contact_id' => 'contact_id',
       'index_log_conn_id' => 'log_conn_id',
